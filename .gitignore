@@ -60,3 +60,6 @@ madira/add.py
 
 *.xlsx
 *.sql
+
+# Secret key of this installation
+.secret_key*

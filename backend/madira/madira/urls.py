@@ -17,8 +17,7 @@ Including another URLconf
 
 from django.contrib import admin
 from django.urls import path, include
-from django.conf import settings
-from django.conf.urls.static import static
+from django.contrib.staticfiles.views import serve as serve_static
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView
 
 urlpatterns = [
@@ -29,7 +28,10 @@ urlpatterns = [
     path('api/docs/', SpectacularRedocView.as_view(url_name='schema-json'), name='redoc'),
 ]
 
-# Serve static files in development
-if settings.DEBUG:
-    urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
+# The admin CSS/JS. There is no separate web server on the customer's PC, so
+# Django serves these files itself, also when DEBUG is off (insecure=True only
+# means "slower than a real web server").
+urlpatterns += [
+    path('static/<path:path>', serve_static, {'insecure': True}),
+]
  

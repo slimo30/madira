@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 from datetime import timedelta
 
+from .secret_key import get_secret_key
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -21,11 +23,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-(q#it_(*r&dj2^7@2+o)-xp(agi7md0*m@xga_15o6^_z!_&o6'
+# Unique to each installation and never stored in git (see secret_key.py)
+SECRET_KEY = get_secret_key(BASE_DIR / '.secret_key')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Off by default: debug pages show code and settings to anyone on the network.
+# For development: set the environment variable MADIRA_DEBUG=1
+DEBUG = os.environ.get('MADIRA_DEBUG') == '1'
 
 ALLOWED_HOSTS = ['*']  # Allow connections from any IP on the network
 
@@ -143,9 +146,6 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
-     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.AllowAny',
-    ],
     # Enable browsable API with file upload support
     'DEFAULT_RENDERER_CLASSES': [
         'rest_framework.renderers.JSONRenderer',
@@ -153,7 +153,7 @@ REST_FRAMEWORK = {
     ],
 }
 
-# Simple JWT Settings - Token expires in 2 days
+# Simple JWT Settings - Token expires in 30 days
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(days=30),  # Token valid for 30 days
     'REFRESH_TOKEN_LIFETIME': timedelta(days=30),  # Optional: also 30 days
@@ -172,4 +172,17 @@ SIMPLE_JWT = {
     
     'AUTH_TOKEN_CLASSES': ('rest_framework_simplejwt.tokens.AccessToken',),
     'TOKEN_TYPE_CLAIM': 'token_type',
+}
+
+# With DEBUG off Django hides errors from the console; keep them visible there,
+# because the desktop app copies the console into its log file.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler'},
+    },
+    'loggers': {
+        'django': {'handlers': ['console'], 'level': 'INFO', 'propagate': False},
+    },
 }

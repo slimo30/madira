@@ -96,7 +96,6 @@ class UserService {
       );
       print(' Request Data:');
       print('   - Username: $username');
-      print('   - Password: ${password.replaceAll(RegExp(r'.'), '*')}');
       print('   - Role: $role');
       print('   - Full Name: $fullName');
       print('=' * 60);

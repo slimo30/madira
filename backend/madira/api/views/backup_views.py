@@ -26,7 +26,7 @@ class DatabaseBackupView(APIView):
     
     Returns: SQL file that can be used to restore the database
     """
-    # permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated]
     
     def get(self, request):
         """Generate and download SQL backup"""

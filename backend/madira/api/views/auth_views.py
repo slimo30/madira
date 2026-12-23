@@ -42,7 +42,7 @@ class LoginView(views.APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # Generate access token (valid for 2 days as configured in settings.py)
+        # Generate access token (valid for 30 days as configured in settings.py)
         access_token = AccessToken.for_user(user)
         access_token['username'] = user.username
         access_token['role'] = user.role
@@ -237,7 +237,7 @@ class LogoutView(views.APIView):
         """
         try:
             # Calculate cutoff date
-            cutoff_date = timezone.now() - timedelta(minutes=2)
+            cutoff_date = timezone.now() - timedelta(days=days)
             
             # Delete old tokens
             deleted_count, _ = BlacklistedToken.objects.filter(

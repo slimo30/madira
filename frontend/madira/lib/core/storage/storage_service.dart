@@ -32,7 +32,6 @@ class StorageService {
       await prefs.setString(_usernameKey, username);
       await prefs.setString(_roleKey, role);
       print(' StorageService: All user data saved successfully');
-      print(' Token: ${token.substring(0, 20)}...');
       print(' User ID: $userId');
       print(' Username: $username');
       print(' Role: $role');
