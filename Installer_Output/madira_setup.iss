@@ -9,10 +9,14 @@
 ; =====================================================================
 ; PATH CONFIGURATION - UPDATED BASED ON YOUR LS OUTPUT
 ; =====================================================================
-#define SourceFrontend "F:\\madira\\frontend\\madira\\build\\windows\\x64\\runner\\Release"
-#define SourceBackend  "F:\\madira\\backend\\madira"
+; Project folder. Another one can be given with: ISCC /DSourceRoot=C:\path madira_setup.iss
+#ifndef SourceRoot
+  #define SourceRoot "F:\madira"
+#endif
+#define SourceFrontend SourceRoot + "\frontend\madira\build\windows\x64\runner\Release"
+#define SourceBackend  SourceRoot + "\backend\madira"
 ; Icon file location
-#define SourceIcon     "F:\\madira\\frontend\\madira\\assets\\images\\logo.ico"
+#define SourceIcon     SourceRoot + "\frontend\madira\assets\images\logo.ico"
 
 [Setup]
 AppId={{A1B2C3D4-E5F6-7890-ABCD-1234567890AB}}
@@ -31,7 +35,7 @@ WizardStyle=modern
 WizardResizable=yes
 WizardSizePercent=120,100
 DisableWelcomePage=no
-OutputDir=F:\madira\Installer_Output
+OutputDir={#SourceRoot}\Installer_Output
 OutputBaseFilename=MaderaKitchen_Setup_v{#MyAppVersion}
 SetupIconFile={#SourceIcon}
 UninstallDisplayIcon={app}\{#MyAppExeName}

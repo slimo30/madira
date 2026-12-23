@@ -1,0 +1,113 @@
+# Builds the Windows installer on a GitHub Windows machine and tests it there.
+# Result: Actions > this run > Artifacts > MaderaKitchen_Setup
+name: Windows installer
+
+on:
+  push:
+    branches: [main, windows-network-security]
+    paths: ['frontend/**', 'backend/**', 'Installer_Output/**', '.github/workflows/windows-installer.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      APP: C:\Program Files\Madera Kitchen Fabrication
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.29.3 https://github.com/flutter/flutter.git C:\flutter
+          "C:\flutter\bin" >> $env:GITHUB_PATH
+
+      - name: Build the app
+        working-directory: frontend/madira
+        run: |
+          flutter pub get
+          if ($LASTEXITCODE) { exit 1 }
+          flutter build windows --release
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Build the installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DSourceRoot=$env:GITHUB_WORKSPACE" Installer_Output\madira_setup.iss
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Test a new installation
+        timeout-minutes: 8
+        run: |
+          $setup = (Get-Item Installer_Output\MaderaKitchen_Setup_v*.exe).FullName
+          $p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TYPE=master /LOG=install1.log' -Wait -PassThru
+          if ($p.ExitCode) { throw "installer failed: $($p.ExitCode)" }
+          foreach ($f in 'madira.exe', 'backend\db.sqlite3', 'backend\.secret_key') {
+            if (-not (Test-Path "$env:APP\$f")) { throw "missing: $f" }
+          }
+          netsh advfirewall firewall show rule name="Madera Kitchen Backend"
+          if ($LASTEXITCODE) { throw 'firewall rule missing' }
+
+      - name: Test the backend start/stop and the network code
+        timeout-minutes: 8
+        working-directory: frontend/madira
+        run: |
+          $env:MADIRA_TEST_BACKEND = "$env:APP\backend"
+          flutter test test/network_service_test.dart test/backend_service_test.dart
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Test an update over an installation with data
+        timeout-minutes: 8
+        run: |
+          $setup = (Get-Item Installer_Output\MaderaKitchen_Setup_v*.exe).FullName
+          Push-Location "$env:APP\backend"
+          python manage.py shell -c "from api.models import *; Client.objects.create(name='KEEP ME'); u=User.objects.get(username='madira'); u.set_password('Ci-only-1'); u.save()"
+          if ($LASTEXITCODE) { throw 'could not write test data' }
+          # The installer must cope with a backend that is still running
+          Start-Process python '-m uvicorn madira.asgi:application --host 0.0.0.0 --port 8000 --workers 4' -WindowStyle Hidden
+          Start-Sleep 12
+          if ((Invoke-WebRequest http://127.0.0.1:8000/api/test/ -UseBasicParsing).StatusCode -ne 200) { throw 'backend not running' }
+          Pop-Location
+
+          $p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TYPE=master /LOG=install2.log' -Wait -PassThru
+          if ($p.ExitCode) { throw "update failed: $($p.ExitCode)" }
+          if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) { throw 'old backend still running' }
+
+          Push-Location "$env:APP\backend"
+          python manage.py shell -c "from api.models import *; assert Client.objects.filter(name='KEEP ME').count()==1; assert User.objects.get(username='madira').check_password('Ci-only-1'); open('ci_ok.txt','w').close()"
+          if (-not (Test-Path ci_ok.txt)) { throw 'data or password was lost' }
+          Pop-Location
+          $backup = Get-Item "$env:APP\database_backups\*\db.sqlite3"
+          python -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); assert c.execute('pragma integrity_check').fetchone()[0]=='ok'; assert c.execute('select count(*) from clients where name=?',('KEEP ME',)).fetchone()[0]==1; print('backup is good')" "$($backup.FullName)"
+          if ($LASTEXITCODE) { throw 'backup is not usable' }
+
+      - name: Test that the app opens
+        timeout-minutes: 2
+        run: |
+          $p = Start-Process "$env:APP\madira.exe" -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { throw "the app closed by itself: $($p.ExitCode)" }
+          Get-ChildItem "$env:APP\logs" | Get-Content -Tail 30
+          Stop-Process $p
+
+      - name: Show installer logs after a problem
+        if: failure()
+        run: Get-ChildItem install*.log | ForEach-Object { Get-Content $_ -Tail 120 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MaderaKitchen_Setup
+          path: Installer_Output/MaderaKitchen_Setup_v*.exe
+          if-no-files-found: error
