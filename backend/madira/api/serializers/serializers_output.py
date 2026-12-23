@@ -65,6 +65,11 @@ class OutputSerializer(serializers.ModelSerializer):
     # Read-only display fields
     created_by_username = serializers.CharField(source='created_by.username', read_only=True)
     source_input_reference = serializers.CharField(source='source_input.reference', read_only=True)
+    source_input_type = serializers.CharField(source='source_input.type', read_only=True)
+    source_input_amount = serializers.DecimalField(
+        source='source_input.amount', max_digits=12, decimal_places=2, read_only=True
+    )
+    source_input_client_name = serializers.CharField(source='source_input.order.client.name', read_only=True)
     order_number = serializers.CharField(source='order.order_number', read_only=True)
     client_id = serializers.IntegerField(source='order.client.id', read_only=True)
     client_name = serializers.CharField(source='order.client.name', read_only=True)
@@ -109,6 +114,7 @@ class OutputSerializer(serializers.ModelSerializer):
             'id', 'type', 'type_display', 'amount', 'description', 'reference', 'date',
             'created_by', 'created_by_username',
             'source_input', 'source_input_reference',
+            'source_input_type', 'source_input_amount', 'source_input_client_name',
             'order', 'order_number',
             'client_id', 'client_name',
             'supplier', 'supplier_name',

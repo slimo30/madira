@@ -93,7 +93,7 @@ class OutputViewSet(viewsets.ModelViewSet):
     """
 
     queryset = Output.objects.select_related(
-        'created_by', 'source_input', 'order__client', 'supplier', 'product'
+        'created_by', 'source_input__order__client', 'order__client', 'supplier', 'product'
     ).prefetch_related(
         'order_outputs',
         'stock_movements',

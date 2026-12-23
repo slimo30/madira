@@ -12,6 +12,9 @@ class OutputModel {
   final String? price;
   final int? sourceInput;
   final String? sourceInputReference;
+  final String? sourceInputType;
+  final String? sourceInputAmount;
+  final String? sourceInputClientName;
   final int? supplier;
   final String? supplierName;
   final int? order;
@@ -36,6 +39,9 @@ class OutputModel {
     this.price,
     this.sourceInput,
     this.sourceInputReference,
+    this.sourceInputType,
+    this.sourceInputAmount,
+    this.sourceInputClientName,
     this.supplier,
     this.supplierName,
     this.order,
@@ -62,6 +68,9 @@ class OutputModel {
       price: json['price']?.toString(),
       sourceInput: json['source_input'] as int?,
       sourceInputReference: json['source_input_reference'] as String?,
+      sourceInputType: json['source_input_type'] as String?,
+      sourceInputAmount: json['source_input_amount']?.toString(),
+      sourceInputClientName: json['source_input_client_name'] as String?,
       supplier: json['supplier'] as int?,
       supplierName: json['supplier_name'] as String?,
       order: json['order'] as int?,

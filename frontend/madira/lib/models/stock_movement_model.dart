@@ -7,6 +7,7 @@ class StockMovementModel {
   final String productName;
   final int? order;
   final String? orderNumber;
+  final String? clientName;
   final String movementType; // 'in' or 'out'
   final String quantity;
   final String price;
@@ -19,6 +20,7 @@ class StockMovementModel {
     required this.productName,
     this.order,
     this.orderNumber,
+    this.clientName,
     required this.movementType,
     required this.quantity,
     required this.price,
@@ -33,6 +35,7 @@ class StockMovementModel {
       productName: json['product_name'] as String? ?? '',
       order: json['order'] as int?,
       orderNumber: json['order_number'] as String?,
+      clientName: json['client_name'] as String?,
       movementType: json['movement_type'] as String,
       quantity: json['quantity'].toString(),
       price: json['price'].toString(),
@@ -48,6 +51,7 @@ class StockMovementModel {
       'product_name': productName,
       if (order != null) 'order': order,
       if (orderNumber != null) 'order_number': orderNumber,
+      if (clientName != null) 'client_name': clientName,
       'movement_type': movementType,
       'quantity': quantity,
       'price': price,

@@ -236,7 +236,6 @@ class _ProductStockMovementsScreenState
                                   context,
                                   movement,
                                   provider,
-                                  orderProvider,
                                 ),
                               )
                               .toList(),
@@ -374,20 +373,8 @@ class _ProductStockMovementsScreenState
     BuildContext context,
     StockMovementModel movement,
     StockMovementProvider provider,
-    OrderProvider orderProvider,
   ) {
-    // Get client name from OrderProvider using the order ID
-    String? clientName;
-    if (movement.order != null) {
-      try {
-        final order = orderProvider.orders.firstWhere(
-          (o) => o.id == movement.order,
-        );
-        clientName = order.clientName;
-      } catch (e) {
-        clientName = null;
-      }
-    }
+    final clientName = movement.clientName;
 
     return [
       // Type
@@ -419,7 +406,7 @@ class _ProductStockMovementsScreenState
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      // Client Name - fetched from OrderProvider
+      // Client Name
       Text(
         clientName ?? 'N/A',
         style: GoogleFonts.inter(

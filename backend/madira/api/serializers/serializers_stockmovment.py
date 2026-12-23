@@ -12,6 +12,7 @@ class StockMovementDisplaySerializer(serializers.ModelSerializer):
     """
     product_name = serializers.CharField(source='product.name', read_only=True)
     order_number = serializers.CharField(source='order.order_number', read_only=True)
+    client_name = serializers.CharField(source='order.client.name', read_only=True)
     
     class Meta:
         model = StockMovement
@@ -21,6 +22,7 @@ class StockMovementDisplaySerializer(serializers.ModelSerializer):
             'product_name',
             'order',
             'order_number',
+            'client_name',
             'movement_type',
             'quantity',
             'price',
