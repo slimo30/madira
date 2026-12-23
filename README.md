@@ -7,3 +7,6 @@ This repository contains the source code for the Madira project, consisting of a
 ## Structure
 - `frontend/`: The Flutter mobile application.
 - `backend/`: The Django/Python backend server.
+
+## Documentation
+- [Changes in v1.1](docs/CHANGES_v1.1.md): what changed, test results and how to update.
