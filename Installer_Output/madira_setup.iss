@@ -2,7 +2,7 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 
 #define MyAppName "Madera Kitchen Fabrication"
-#define MyAppVersion "1.0"
+#define MyAppVersion "1.1"
 #define MyAppPublisher "Madera Kitchen"
 #define MyAppExeName "madira.exe"
 
@@ -32,7 +32,7 @@ WizardResizable=yes
 WizardSizePercent=120,100
 DisableWelcomePage=no
 OutputDir=F:\madira\Installer_Output
-OutputBaseFilename=MaderaKitchen_Setup_v1.0
+OutputBaseFilename=MaderaKitchen_Setup_v{#MyAppVersion}
 SetupIconFile={#SourceIcon}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ; Custom images for modern look (optional - create these for even better UI)
@@ -75,7 +75,7 @@ Source: "{#SourceFrontend}\*"; DestDir: "{app}"; Flags: ignoreversion recursesub
 ; --- BACKEND FILES (Only if Master is selected) ---
 ; We install the backend into a subfolder named 'backend'
 ; This includes: ALL Django files - manage.py, Python files, templates, static files, CSS, JS, images, migrations, etc.
-Source: "{#SourceBackend}\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "db.sqlite3,*.db,*.sqlite,*.sqlite3-journal,.gitignore,master.dart,slave.dart,__pycache__,*.pyc,*.pyo,venv,env,.venv"; Components: backend
+Source: "{#SourceBackend}\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.db,*.sqlite,*.sqlite3,*.sqlite3-journal,*.sqlite3-wal,*.sqlite3-shm,.secret_key*,*.xlsx,*.sql,add.py,.DS_Store,.gitignore,master.dart,slave.dart,__pycache__,*.pyc,*.pyo,venv,env,.venv"; Components: backend
 ; Explicitly copy manage.py to ensure it's included
 Source: "{#SourceBackend}\manage.py"; DestDir: "{app}\backend"; Flags: ignoreversion; Components: backend
 ; note: Database will be created by migrations if it doesn't exist. Once created, it's protected from uninstall and manual deletion
@@ -99,8 +99,7 @@ Name: "{app}\logs"; Permissions: users-modify
 ; 1. Install requirements using the specific req.txt file
 Filename: "cmd.exe"; Parameters: "/c ""python -m pip install -r req.txt"""; WorkingDir: "{app}\backend"; Flags: waituntilterminated runhidden; Components: backend; Description: "Installing Python dependencies (req.txt)..."
 
-; 2. Make migrations (Generate migration files for any model changes)
-Filename: "cmd.exe"; Parameters: "/c ""python manage.py makemigrations"""; WorkingDir: "{app}\backend"; Flags: waituntilterminated runhidden; Components: backend; Description: "Generating database migrations..."
+; 2. (makemigrations is NOT run here: migrations are written by the developer and shipped with the app)
 
 ; 3. Run Migrations (Creates db.sqlite3 if doesn't exist, updates if it does)
 Filename: "cmd.exe"; Parameters: "/c ""python manage.py migrate"""; WorkingDir: "{app}\backend"; Flags: waituntilterminated runhidden; Components: backend; Description: "Applying database migrations..."
@@ -117,7 +116,7 @@ Filename: "cmd.exe"; Parameters: "/c ""if exist static\admin\css\base.css (exit 
 ; 3d. Set proper permissions on static folder
 Filename: "icacls.exe"; Parameters: """{app}\backend\static"" /grant *S-1-5-32-545:(OI)(CI)F /T 2>nul"; Flags: runhidden; Components: backend
 
-; 4. Create Django superuser 'madira' with password 'MaD!r@A#' (Uses dedicated script)
+; 4. Create the admin user on a first install (an existing user is left unchanged)
 Filename: "cmd.exe"; Parameters: "/c ""python create_superuser.py"""; WorkingDir: "{app}\backend"; Flags: waituntilterminated runhidden; Components: backend; Description: "Configuring admin user..."
 
 ; 5. Ensure database is writable - remove any read-only attributes
@@ -130,8 +129,10 @@ Filename: "cmd.exe"; Parameters: "/c ""if exist ""{app}\backend\static"" icacls 
 ; 6a. Deny delete permission on backend folder to prevent manual deletion
 Filename: "icacls.exe"; Parameters: """{app}\backend"" /deny *S-1-5-32-545:(DE)"; Flags: runhidden; Components: backend; Description: "Protecting backend folder..."
 
-; 7. Create backup of database
-Filename: "cmd.exe"; Parameters: "/c ""if exist ""{app}\backend\db.sqlite3"" copy /Y ""{app}\backend\db.sqlite3"" ""{app}\backend\db_backup.sqlite3"" 2>nul"""; Flags: runhidden; Components: backend
+; 7. Let the slave PCs reach the backend (TCP 8000, local network only). The rule is replaced, not duplicated, on updates
+; (the database backup is made before anything is installed, see PrepareToInstall)
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Madera Kitchen Backend"""; Flags: waituntilterminated runhidden; Components: backend
+Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Madera Kitchen Backend"" dir=in action=allow protocol=TCP localport=8000 remoteip=localsubnet profile=any"; Flags: waituntilterminated runhidden; Components: backend; Description: "Allowing slave PCs through the firewall..."
 
 ; 8. Create backend configuration file for Flutter app
 Filename: "cmd.exe"; Parameters: "/c ""(echo {{""backend_path"": ""{app}\backend""}}) > ""{app}\backend_config.json"""; Flags: runhidden; Components: backend
@@ -155,12 +156,76 @@ Filename: "cmd.exe"; Parameters: "/c ""type nul > ""{app}\madira_app_log.txt"" &
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Madera Kitchen Backend"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule"
 ; Remove delete protection from backend folder during uninstall
-Filename: "icacls.exe"; Parameters: """{app}\backend"" /remove:d *S-1-5-32-545"; Flags: runhidden
+Filename: "icacls.exe"; Parameters: """{app}\backend"" /remove:d *S-1-5-32-545"; Flags: runhidden; RunOnceId: "AllowBackendDelete"
 
 [Code]
 var
   InstallTypePage: TInputOptionWizardPage;
+  DatabaseBackup: String;
+
+{ Closes the app and its backend, so no program is writing to the database. }
+{ Only python processes that belong to Madira are ended.                    }
+procedure StopMadira;
+var
+  ResultCode: Integer;
+begin
+  Exec('taskkill.exe', '/F /T /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('powershell.exe', '-NoProfile -NonInteractive -Command "' +
+    '$p = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like ''python*'' }); ' +
+    '$p | Where-Object { $_.CommandLine -like ''*madira.asgi*'' } | ForEach-Object { taskkill /F /T /PID $_.ProcessId }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(1500);
+end;
+
+{ Runs before any file is replaced. Returning a text cancels the installation. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Database, Folder: String;
+begin
+  Result := '';
+  StopMadira;
+
+  Database := ExpandConstant('{app}\backend\db.sqlite3');
+  if not FileExists(Database) then
+    Exit;
+
+  { Next to the backend folder, so nothing that touches the backend affects it }
+  Folder := ExpandConstant('{app}\database_backups\') + GetDateTimeString('yyyy-mm-dd_hhnnss', #0, #0);
+  DatabaseBackup := Folder + '\db.sqlite3';
+  if not ForceDirectories(Folder) or not FileCopy(Database, DatabaseBackup, True) then
+  begin
+    Result := 'The database could not be backed up, so nothing was installed or changed.' + #13#10 +
+      'Close Madera Kitchen on this PC and try again.';
+    Exit;
+  end;
+
+  { An unfinished write is kept in these files and belongs to the database }
+  if FileExists(Database + '-journal') and not FileCopy(Database + '-journal', DatabaseBackup + '-journal', True) then
+    Result := 'The database could not be backed up completely, so nothing was installed or changed. Please try again.';
+  if FileExists(Database + '-wal') and not FileCopy(Database + '-wal', DatabaseBackup + '-wal', True) then
+    Result := 'The database could not be backed up completely, so nothing was installed or changed. Please try again.';
+end;
+
+{ The setup steps run hidden, so check here that the database is really ready. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  Message: String;
+begin
+  if (CurStep <> ssPostInstall) or not WizardIsComponentSelected('backend') then
+    Exit;
+
+  if Exec('cmd.exe', '/c python manage.py migrate --check', ExpandConstant('{app}\backend'), SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+    Exit;
+
+  Message := 'The backend is not ready: its Python packages or database update failed.' + #13#10 +
+    'Check that Python 3 is installed (with "Add to PATH") and that this PC has internet, then run this setup again.';
+  if DatabaseBackup <> '' then
+    Message := Message + #13#10#13#10 + 'Your data is safe. A copy was saved here:' + #13#10 + DatabaseBackup;
+  MsgBox(Message, mbCriticalError, MB_OK);
+end;
 
 function IsPythonInstalled: Boolean;
 var
