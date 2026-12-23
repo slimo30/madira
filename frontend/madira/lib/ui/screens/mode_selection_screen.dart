@@ -168,6 +168,11 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
     );
   }
 
+  // The screen may already have been replaced while a mode is being set up
+  void _showStatus(String message) {
+    if (mounted) setState(() => _statusMessage = message);
+  }
+
   Future<void> _selectMasterMode(BuildContext context) async {
     setState(() {
       _isProcessing = true;
@@ -193,9 +198,7 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
       print(' Master mode set');
 
       // Check if backend path is configured
-      setState(() {
-        _statusMessage = 'Checking backend configuration...';
-      });
+      _showStatus('Checking backend configuration...');
 
       final prefs = await SharedPreferences.getInstance();
       final backendPath = prefs.getString('backend_path');
@@ -217,9 +220,7 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
       }
 
       // Backend path exists - start backend
-      setState(() {
-        _statusMessage = 'Starting Django backend...';
-      });
+      _showStatus('Starting Django backend...');
 
       print(' Starting backend from path: $backendPath');
       final started = await backendService.startBackend();
@@ -228,9 +229,7 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
         print(' Backend started successfully');
 
         // Start broadcasting after backend is ready
-        setState(() {
-          _statusMessage = 'Starting network broadcasting...';
-        });
+        _showStatus('Starting network broadcasting...');
 
         await networkService.startBroadcastingAfterBackend();
         print(' Broadcasting started');
@@ -296,9 +295,7 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
       print(' Network initialized');
 
       // Set slave mode (this starts listening)
-      setState(() {
-        _statusMessage = 'Connecting to network...';
-      });
+      _showStatus('Connecting to network...');
 
       await networkService.setSlaveMode();
       print(' Slave mode set - listening for master');

@@ -23,6 +23,7 @@ import 'services/backend_service.dart';
 import 'services/network_service.dart';
 import 'ui/screens/mode_selection_screen.dart';
 import 'ui/screens/backend_setup_screen.dart';
+import 'ui/screens/slave_waiting_screen.dart';
 import 'services/backup_service.dart';
 import 'services/backup_preferences.dart';
 import 'widgets/backup_dialog.dart';
@@ -356,8 +357,14 @@ class _AppInitializerState extends State<AppInitializer> {
 
     // Initialize core services and check stored login
     await networkService.initialize();
-    await backendService.initialize();
+    // Only the master runs a backend; a slave must never use a local database
+    await backendService.initialize(autoStart: networkService.isMaster);
     await loginProvider.checkStoredUserData();
+    if (networkService.isMaster
+        ? backendService.isRunning
+        : !networkService.needsMasterIp) {
+      await loginProvider.dropRejectedSession();
+    }
 
     // Initialize backup service
     _backupPreferences = await BackupPreferences.getInstance();
@@ -366,6 +373,7 @@ class _AppInitializerState extends State<AppInitializer> {
     // Clear last backup date (for testing)
     // await _backupPreferences?.clearBackupInfos();
 
+    if (!mounted) return;
     setState(() {
       _initialized = true;
     });
@@ -379,6 +387,8 @@ class _AppInitializerState extends State<AppInitializer> {
 
     // Wait a bit for the UI to settle
     await Future.delayed(const Duration(milliseconds: 500));
+
+    if (!mounted) return;
 
     // Only trigger backup if user is logged in (to avoid 401 errors)
     final loginProvider = Provider.of<LoginProvider>(context, listen: false);
@@ -526,8 +536,11 @@ class _AppInitializerState extends State<AppInitializer> {
           }
         }
 
-        // SLAVE mode: Home if logged in else Login
+        // SLAVE mode: ask for the master IP if needed, then Home or Login
         if (networkService.mode == DeviceMode.slave) {
+          if (networkService.needsMasterIp) {
+            return const SlaveWaitingScreen();
+          }
           if (loginProvider.user != null) {
             return const HomeScreen();
           } else {

@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:madira/core/constants/api_constants.dart';
 import '../core/network/dio_client.dart';
 import '../core/storage/storage_service.dart';
@@ -47,6 +48,19 @@ class AuthService {
       throw Exception(userMessage);
     }
   }
+
+  /// True only when the server clearly refuses the stored token (401).
+  /// Network problems return false, so nobody is logged out by a slow network.
+  Future<bool> isSessionRejected() async {
+    try {
+      await _dio.get('${ApiConstants.usersEndpoint}me/');
+      return false;
+    } on DioException catch (e) {
+      return e.response?.statusCode == 401;
+    }
+  }
+
+  Future<void> clearSession() => _storage.deleteAllUserData();
 
   Future<void> logout() async {
     print(' AuthService: Starting logout...');

@@ -60,6 +60,15 @@ class LoginProvider with ChangeNotifier {
   }
 
   // Method to check if user data exists in storage and restore session
+  /// Go back to the login page if the server no longer accepts the saved
+  /// session (expired, or the server was reinstalled).
+  Future<void> dropRejectedSession() async {
+    if (_user == null || !await _authService.isSessionRejected()) return;
+    await _authService.clearSession();
+    _user = null;
+    notifyListeners();
+  }
+
   Future<void> checkStoredUserData() async {
     print(' LoginProvider: Checking for stored user data...');
     try {
