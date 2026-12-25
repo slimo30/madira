@@ -92,8 +92,14 @@ class _CreateOutputDialogState extends State<CreateOutputDialog> {
     'supplier_payment': {
       'label': 'Supplier Payment',
       'icon': Icons.payment,
-      'requires': ['amount', 'supplier', 'source_input', 'description'],
-      'optional': ['order'],
+      'requires': [
+        'amount',
+        'supplier',
+        'order',
+        'source_input',
+        'description',
+      ],
+      'optional': [],
     },
     'consumable': {
       'label': 'Consumable',
